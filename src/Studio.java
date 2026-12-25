@@ -278,17 +278,47 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         add(toolbar,expand,44,MATCH,0,6);
     }
 
+    private void galleryHeading(String name,int gap) {
+        TextView heading=label(name,12,MUTED);
+        heading.setAccessibilityHeading(true);
+        add(gallery,heading,MATCH,WRAP,0,gap);
+    }
+
+    private void categories() {
+        galleryHeading("categories",0);
+        String[] names=scene.photo.isEmpty()?Scene.GROUPS:new String[]{"shapes","live","space","nature","photo"};
+        LinearLayout tabs=box(true);
+        add(gallery,tabs,MATCH,42,0,0);
+        for (int i=0;i<names.length;i++) {
+            int index=i;
+            boolean selected=i==group;
+            LinearLayout tab=box(false);
+            TextView name=label(names[i],13,selected?TEXT:MUTED);
+            name.setGravity(Gravity.CENTER);
+            name.setPadding(dp(5),0,dp(5),0);
+            fitText(name,10,13);
+            if (selected) name.setPaintFlags(name.getPaintFlags()|Paint.FAKE_BOLD_TEXT_FLAG);
+            add(tab,name,MATCH,0,1,0);
+            View line=new View(this);
+            line.setBackgroundColor(selected?TEXT:0xff303033);
+            add(tab,line,MATCH,selected?2:1,0,0);
+            tab.setSelected(selected);
+            action(tab,0,0,()->{
+                group=index;
+                if (group==Scene.GROUPS.length) select(Scene.PHOTO);
+                else rebuild();
+            });
+            add(tabs,tab,0,MATCH,names[i].length()>9?1.6f:1,0);
+        }
+    }
+
     private void rebuild() {
         title.setText(Scene.NAMES[scene.shape]);
         updateToolbar();
         gallery.removeAllViews();
-        String[] names=scene.photo.isEmpty()?Scene.GROUPS:new String[]{"shapes","live","space","nature","photo"};
-        row(gallery,names,group,0,v->{
-            group=v;
-            if (v==Scene.GROUPS.length) select(Scene.PHOTO);
-            else rebuild();
-        });
+        categories();
         if (group<Scene.GROUPS.length) {
+            galleryHeading("scenes",12);
             int[] ids=Scene.GROUP_IDS[group];
             int columns=ids.length==8?4:3;
             for (int i=0;i<ids.length;i+=columns) {
@@ -300,7 +330,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
                     labels[j]=Scene.NAMES[id];
                     if (scene.shape==id) selected=j;
                 }
-                row(gallery,labels,selected,6,j->select(ids[start+j]));
+                row(gallery,labels,selected,j->select(ids[start+j]));
             }
         }
         if (sources!=null) quickTemplates();
@@ -314,18 +344,18 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         scroll.scrollTo(0,0);
     }
 
-    private void row(LinearLayout parent,String[] labels,int selected,int gap,IntConsumer change) {
+    private void row(LinearLayout parent,String[] labels,int selected,IntConsumer change) {
         LinearLayout row=box(true);
-        add(parent,row,MATCH,40,0,gap);
+        add(parent,row,MATCH,40,0,6);
         for (int i=0;i<labels.length;i++) {
             int index=i;
             TextView t=option(labels[i],i==selected,()->change.accept(index));
-            add(row,t,0,MATCH,labels[i].length()>9?1.6f:1,i==0?0:5);
+            add(row,t,0,MATCH,1,i==0?0:5);
         }
     }
 
     private void choices(String[] names,int selected,IntConsumer change) {
-        row(controls,names,selected,6,v->{ change.accept(v); changed(); settings(); });
+        row(controls,names,selected,v->{ change.accept(v); changed(); settings(); });
     }
 
     private void settings() {
