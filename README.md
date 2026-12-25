@@ -1,6 +1,6 @@
 # asciispace mini
 
-live ascii wallpapers for android. pick one of six animated shapes or turn a photo into ascii art. adjust the glow, switch palettes and tap the preview to see your wallpaper full screen.
+live ascii wallpapers for android. pick one of 28 animated scenes or turn a photo into ascii art. adjust the glow, switch palettes and tap the preview to see your wallpaper full screen.
 
 ![a white ascii moth folding its wings against a black background](docs/demos/mono.gif)
 
@@ -18,9 +18,9 @@ the studio starts in black and white. try **wine**, **frost**, **silver**, **amb
 
 ## installation
 
-requires android 9 or later and a launcher that supports live wallpapers. tested on android 13. the app runs offline.
+requires android 9 or later and a launcher that supports live wallpapers. tested on android 13. the app runs offline. the latest release can lag behind this checkout. see [development](docs/development.md) to build the current version.
 
-1. download [asciispacemini.apk](https://github.com/dr6m6/asciispacemini/releases/latest/download/asciispacemini.apk) and open it on your phone.
+1. for a published build, download [asciispacemini.apk](https://github.com/dr6m6/asciispacemini/releases/latest/download/asciispacemini.apk) and open it on your phone.
 2. open **asciispace mini**, choose a scene and tap **set wallpaper**.
 3. confirm in the android preview. your phone decides which screens you can use.
 
@@ -28,17 +28,31 @@ while asciispace mini is active, you can edit a draft without changing your wall
 
 ## studio
 
+### choose a scene
+
+under **scene**, choose **shapes**, **live scenes**, **nature** or **cosmos**. tap a thumbnail, then scroll down for scale, character size and the selected model’s controls. **100%** shows the center at native render resolution. tap the preview to see the full phone layout.
+
+- **live scenes** includes luna, saturn, jelly, bloom, tide, abyss, eclipse and galaxy.
+- **nature** includes aurora, sakura, manta, eye and peaks.
+- **cosmos** includes jupiter, whirlpool, nursery, comet, binary, helix, sombrero, pulsar and sun. each model after jupiter has three sliders and remembers its own palette. **color → original colors** restores the scene’s colors and keeps the model settings.
+
+open the **jupiter** template for warm colors. selecting jupiter directly keeps your current palette. its four moons and their shadows follow an approximate offline model. **motion → orbit speed** goes up to 3600×. return to 1× to follow the system clock. the star count, drift, twinkle and colors are separate from the planet. **fx speed** changes shimmer and star movement.
+
 ### slow down the wings
 
 pick **moth** in **scene**. set **scale** to 94% and **glow** to 135% under **color**. select **mono** for the opening animation. under **motion**, turn on **flap wings**, set **speed** to 70% and choose a **frame limit** of 24 fps. drag speed down to 1% to see the wings almost stop.
 
-**breathe** changes the size slightly. **shimmer** varies the light and letters. **snow** has its own color, flake count and fall speed. to freeze the scene, turn off all motion switches and set flakes to zero.
+**shimmer** varies the light and letters. **seasons** offers snow, petals, seeds and leaves. each remembers its color. amount and fall speed are shared. to freeze a scene, turn off its motion switches and set amount to zero. jupiter always follows its orbit.
+
+**lock lift** raises a figure on the lock screen if your launcher shows the live wallpaper there. leave room above the figure by lowering its scale. photos and seasonal effects stay in place.
 
 ### use a photo
 
 tap **choose photo** in **scene**. the system picker lets you share a single file with the app. asciispace mini stores a brightness map locally. the original stays in place.
 
-photos start at 100%, fitted to the preview. tap the preview to see the full phone layout. zoom up to 200% to crop around the center. **invert image** reverses the brightness while keeping the palette.
+photos start at 100%. **fit** keeps the whole picture, **crop** fills the screen and **stretch** changes the proportions to fill it. choosing a mode resets scale to 100%. adjust **horizontal** and **vertical** to change the framing, or tap **center image**. after trying another scene, tap **photo** to return. **invert image** reverses the brightness while keeping the palette.
+
+scale runs from 25% to 200%. all scenes and photos use the same four detail levels.
 
 | cell size | detail |
 |:---:|:---|
@@ -49,7 +63,7 @@ photos start at 100%, fitted to the preview. tap the preview to see the full pho
 
 ### keep a favorite
 
-under **color**, swipe through the palettes or tap **text**, **glow** and **bg** to enter a hex value or adjust the rgb sliders. **my palettes** saves the three colors together.
+under **color**, swipe through the palettes or tap **text**, **glow** and **bg** to enter a hex value or adjust the rgb sliders. **my palettes** also saves moon, star and accent colors. tap a star to apply a favorite and move it to the front. **restore defaults** brings back deleted built-in palettes.
 
 open **templates** and tap **save scene** to keep the whole setup, including the brightness map for an imported photo.
 
@@ -59,4 +73,4 @@ see [build instructions, tests and renderer internals](docs/development.md). the
 
 ## license
 
-asciispace mini is licensed under [gpl-3.0](LICENSE), version 3 only. the [tabler sparkles icon](https://tabler.io/icons/icon/sparkles) keeps its [mit license](NOTICE).
+asciispace mini is licensed under [gpl-3.0](LICENSE), version 3 only. the [tabler sparkles icon](https://tabler.io/icons/icon/sparkles) keeps its [mit license](NOTICE). the orbital series and calculations from astronomy engine retain their [mit license](generator/plugin/astronomy-license.txt).

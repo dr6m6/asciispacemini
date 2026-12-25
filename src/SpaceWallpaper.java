@@ -1,6 +1,7 @@
 package dev.dr6m6.asciispacemini;
 
-import android.content.SharedPreferences;
+import android.app.KeyguardManager;
+import android.content.*;
 import android.service.wallpaper.WallpaperService;
 import android.view.SurfaceHolder;
 
@@ -14,19 +15,24 @@ public final class SpaceWallpaper extends WallpaperService {
 
     private final class SpaceEngine extends Engine implements SharedPreferences.OnSharedPreferenceChangeListener {
         private final RenderLoop loop=new RenderLoop(SpaceWallpaper.this);
-        private final SharedPreferences prefs=getSharedPreferences("space",MODE_PRIVATE);
+        private final SharedPreferences prefs=RenderLoop.preferences(SpaceWallpaper.this);
         private boolean visible;
+        private final KeyguardManager keyguard=getSystemService(KeyguardManager.class);
+        private final BroadcastReceiver unlock=new BroadcastReceiver() {
+            @Override public void onReceive(Context context,Intent intent) { refresh(); }
+        };
 
         @Override public void onCreate(SurfaceHolder holder) {
             super.onCreate(holder);
             holder.setFormat(android.graphics.PixelFormat.RGBA_8888);
             if (!isPreview()) installed++;
             setOffsetNotificationsEnabled(false);
+            registerReceiver(unlock,new IntentFilter(Intent.ACTION_USER_PRESENT));
             prefs.registerOnSharedPreferenceChangeListener(this);
         }
 
         private void refresh() {
-            loop.update(getSurfaceHolder(),prefs.getString("active",null),visible);
+            loop.update(getSurfaceHolder(),prefs.getString("active",null),visible,!isPreview() && keyguard.isKeyguardLocked(),0,0,false);
         }
 
         @Override public void onSharedPreferenceChanged(SharedPreferences p,String key) {
@@ -51,6 +57,7 @@ public final class SpaceWallpaper extends WallpaperService {
 
         @Override public void onDestroy() {
             if (!isPreview()) installed--;
+            unregisterReceiver(unlock);
             prefs.unregisterOnSharedPreferenceChangeListener(this);
             loop.close();
             super.onDestroy();

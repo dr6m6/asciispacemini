@@ -18,9 +18,9 @@ import java.util.function.*;
 public final class Studio extends Activity implements SurfaceHolder.Callback {
     private static final int TEXT=Color.WHITE, MUTED=0xffb5b5b5,
         PANEL=0xff1d1d1d, DARK=Color.BLACK, MATCH=-1, WRAP=-2;
-    private static final String[] TABS={"scene","color","motion","snow"};
+    private static final String[] TABS={"scene","color","motion","seasons"};
     private final ExecutorService io=Executors.newSingleThreadExecutor();
-    private final Bitmap[] icons=new Bitmap[6];
+    private final Bitmap[] icons=new Bitmap[Scene.NAMES.length];
     private Scene scene;
     private SharedPreferences prefs;
     private RenderLoop loop;
@@ -32,7 +32,9 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     private boolean running,full;
     private Uri pending;
     private static boolean cleaned;
-    private int tab;
+    private int tab,group;
+    private boolean inspect;
+    private TextView zoom;
     private float density;
 
     private int dp(int value) { return Math.round(value*density); }
@@ -87,9 +89,14 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         density=getResources().getDisplayMetrics().density;
-        prefs=getSharedPreferences("space",MODE_PRIVATE);
+        prefs=RenderLoop.preferences(this);
         scene=Scene.unpack(prefs.getString("draft",prefs.getString("active",null)));
-        if (state!=null) tab=state.getInt("tab");
+        group=scene.group();
+        if (state!=null) {
+            tab=state.getInt("tab");
+            group=state.getInt("group");
+            inspect=state.getBoolean("inspect");
+        }
         loop=new RenderLoop(this);
 
         LinearLayout root=box(false);
@@ -132,6 +139,13 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         FrameLayout.LayoutParams corner=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.BOTTOM|Gravity.END);
         corner.setMargins(0,0,dp(12),dp(8));
         stage.addView(expand,corner);
+        zoom=button(inspect?"fit":"100%",false,()->{
+            inspect=!inspect; zoom.setText(inspect?"fit":"100%"); refresh();
+        });
+        zoom.setTextSize(13);
+        FrameLayout.LayoutParams left=new FrameLayout.LayoutParams(dp(60),dp(40),Gravity.BOTTOM|Gravity.START);
+        left.setMargins(dp(12),0,0,dp(12));
+        stage.addView(zoom,left);
         add(body,stage,wide?0:MATCH,wide?MATCH:0,wide?.85f:1f,0);
 
         editor=box(false);
@@ -182,7 +196,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
 
     private void fullscreen(boolean value) {
         full=value;
-        for (View v:new View[]{header,editor,footer,expand}) v.setVisibility(full?View.GONE:View.VISIBLE);
+        for (View v:new View[]{header,editor,footer,expand,zoom}) v.setVisibility(full?View.GONE:View.VISIBLE);
         preview.setContentDescription(full?"back to editor":"open full-screen preview");
         getWindow().getDecorView().setSystemUiVisibility(full ?
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_FULLSCREEN : 0);
@@ -193,23 +207,22 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     }
 
     private void thumbnails() {
-        Renderer r=new Renderer(RenderLoop.assets(this),420,420);
-        for (int i=0;i<6;i++) {
+        Renderer r=new Renderer(420,420);
+        for (int[] ids:Scene.GROUP_IDS) for (int i:ids) {
+            if (isDestroyed()) return;
             Scene s=new Scene();
-            s.shape=i; s.motion=false; s.snow=0; s.scale=100;
+            s.select(i); s.motion=s.spaceMotion=false; s.snow=0; s.scale=100;
+            if (i==Scene.JUPITER) s.original();
             r.draw(s,null,0,0);
             Bitmap raw=Bitmap.createBitmap(r.pixels,420,420,Bitmap.Config.ARGB_8888);
-            icons[i]=Bitmap.createScaledBitmap(raw,150,150,true);
+            Bitmap small=Bitmap.createScaledBitmap(raw,150,150,true);
             raw.recycle();
+            runOnUiThread(()->{
+                icons[i]=small;
+                ImageView icon=controls.findViewWithTag(i);
+                if (icon!=null) icon.setImageBitmap(small);
+            });
         }
-        runOnUiThread(()->{
-            if (!isDestroyed() && tab==0) {
-                for (int i=0;i<6;i++) {
-                    ImageView icon=controls.findViewWithTag(i);
-                    if (icon!=null) icon.setImageBitmap(icons[i]);
-                }
-            }
-        });
     }
 
     private void rebuild() {
@@ -230,60 +243,122 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             case 0: sources(); break;
             case 1: paletteControls(); break;
             case 2:
-                if (scene.shape!=Scene.PHOTO)
-                    toggle(new String[]{"split","flap wings","spin","bend feather","rock","unfurl"}[scene.shape],
-                        scene.motion,v->scene.motion=v);
-                toggle("breathe",scene.breathe,v->scene.breathe=v);
+                if (scene.model()) toggle("animate scene",scene.spaceMotion,v->scene.spaceMotion=v);
+                else if (scene.shape==Scene.JUPITER) {
+                    String[] rates=new String[Scene.RATES.length];
+                    for (int i=0;i<rates.length;i++) rates[i]=Scene.RATES[i]+"×";
+                    add(controls,button("orbit speed   "+scene.rate+"×",false,()->
+                        new AlertDialog.Builder(this,R.style.Dialog).setTitle("orbit speed")
+                        .setItems(rates,(d,i)->{
+                            scene.setRate(Scene.RATES[i],System.nanoTime(),System.currentTimeMillis());
+                            changed(); rebuild();
+                        }).show()),MATCH,46,0,6);
+                } else if (scene.shape!=Scene.PHOTO)
+                    toggle(Scene.MOTIONS[scene.shape],scene.motion,v->scene.motion=v);
+                if (scene.cosmos() && scene.stars) {
+                    toggle("star twinkle",scene.twinkle,v->scene.twinkle=v);
+                    toggle("star drift",scene.drift,v->scene.drift=v);
+                }
                 toggle("shimmer",scene.shimmer,v->scene.shimmer=v);
-                slider("speed",scene.speed,1,200,"%",v->scene.speed=v);
+                slider(scene.shape==Scene.JUPITER?"fx speed":"speed",scene.speed,1,200,"%",v->scene.speed(v,false));
                 slider("frame limit",scene.fps,5,120," fps",v->scene.fps=v);
+                if (scene.shape!=Scene.PHOTO) {
+                    slider("lock lift",scene.lift,0,35,"%",v->scene.lift=v);
+                    add(controls,label("smaller figures can move higher on the lock screen",13,MUTED),MATCH,WRAP,0,2);
+                }
                 break;
             case 3:
-                slider("flakes",scene.snow,0,240,"",v->scene.snow=v);
-                slider("fall speed",scene.fall,1,200,"%",v->scene.fall=v);
-                color(controls,"snow color",scene.flake,v->scene.flake=v);
+                choices(Scene.SEASONS,scene.season,v->scene.season=v);
+                slider("amount",scene.snow,0,240,"",v->scene.snow=v);
+                slider("fall speed",scene.fall,1,200,"%",v->scene.speed(v,true));
+                color(controls,Scene.SEASONS[scene.season]+" color",scene.tints[scene.season],v->scene.tints[scene.season]=v);
                 break;
         }
     }
 
-    private void sources() {
+    private void choices(String[] names,int selected,IntConsumer change) {
         LinearLayout row=box(true);
-        add(controls,row,MATCH,76,0,4);
-        for (int i=0;i<6;i++) {
+        add(controls,row,MATCH,44,0,6);
+        for (int i=0;i<names.length;i++) {
             int index=i;
-            boolean selected=scene.shape==i;
+            TextView t=button(names[i],i==selected,()->{
+                int y=scroll.getScrollY();
+                change.accept(index); changed(); rebuild();
+                scroll.post(()->scroll.scrollTo(0,y));
+            });
+            t.setPadding(dp(2),0,dp(2),0);
+            t.setMaxLines(1);
+            t.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            t.setSelected(i==selected);
+            add(row,t,0,MATCH,1,i==0?0:4);
+        }
+    }
+
+    private void sceneTiles() {
+        int[] ids=Scene.GROUP_IDS[group];
+        int columns=ids.length<=6?ids.length:5;
+        LinearLayout row=null;
+        for (int i=0;i<ids.length;i++) {
+            if (i%columns==0) {
+                row=box(true);
+                row.setWeightSum(columns);
+                add(controls,row,MATCH,72,0,5);
+            }
+            int index=ids[i];
+            boolean selected=scene.shape==index;
             LinearLayout tile=box(false);
             tile.setGravity(Gravity.CENTER);
             ImageView image=new ImageView(this);
-            image.setTag(i);
-            image.setImageBitmap(icons[i]);
+            image.setTag(index);
+            image.setImageBitmap(icons[index]);
             image.setBackground(shape(DARK,9,0));
             image.setClipToOutline(true);
             add(tile,image,40,40,0,0);
-            TextView name=label(Scene.NAMES[i],11,selected?TEXT:MUTED);
+            TextView name=label(Scene.NAMES[index],12,selected?TEXT:MUTED);
             name.setGravity(Gravity.CENTER);
-            name.setTypeface(Typeface.MONOSPACE);
-            add(tile,name,MATCH,WRAP,0,5);
+            name.setMaxLines(1);
+            name.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            add(tile,name,MATCH,18,0,3);
             action(tile,selected?0xff292929:0xff151515,selected?TEXT:0,()->{
-                scene.shape=index; scene.photo=""; scene.scale=Math.min(100,scene.scale);
+                scene.select(index);
                 changed(); rebuild();
             });
             tile.setSelected(selected);
-            add(row,tile,0,MATCH,1,i==0?0:4);
+            add(row,tile,0,MATCH,1,i%columns==0?0:4);
         }
-        boolean picture=scene.shape==Scene.PHOTO;
-        slider("scale",scene.scale,25,picture?200:100,"%",v->scene.scale=v);
-        if (picture) {
-            LinearLayout detail=box(true);
-            add(controls,detail,MATCH,44,0,0);
-            String[] labels={"12×18","6×9","4×6","3×4"};
-            for (int i=0;i<4;i++) {
-                int level=i;
-                TextView t=button(labels[i],i==scene.detail,()->{ scene.detail=level; changed(); rebuild(); });
-                t.setContentDescription("cell size "+labels[i]);
-                add(detail,t,0,MATCH,1,i==0?0:5);
-            }
+    }
+
+    private void sources() {
+        String[] groups=scene.photo.isEmpty()?Scene.GROUPS:new String[]{"shapes","live","nature","cosmos","photo"};
+        choices(groups,group,v->{
+            group=v;
+            if (v==Scene.GROUPS.length) scene.select(Scene.PHOTO);
+        });
+        if (group<Scene.GROUPS.length) sceneTiles();
+        if (scene.shape==Scene.PHOTO) {
+            choices(new String[]{"fit","crop","stretch"},scene.framing,v->{ scene.framing=v; scene.scale=100; });
+            slider("horizontal",scene.alignX,0,100,"%",v->scene.alignX=v);
+            slider("vertical",scene.alignY,0,100,"%",v->scene.alignY=v);
+            add(controls,button("center image",false,()->{
+                scene.alignX=scene.alignY=50; changed(); rebuild();
+            }),MATCH,44,0,2);
             toggle("invert image",scene.invert,v->scene.invert=v);
+        }
+        slider("scale",scene.scale,25,200,"%",v->scene.scale=v);
+        choices(new String[]{"12×18","6×9","4×6","3×4"},scene.detail,v->scene.detail=v);
+        if (scene.model()) {
+            int model=scene.shape-Scene.FIRST_MODEL;
+            for (int j=0;j<3;j++) {
+                int k=j;
+                boolean planets=model==1 && j==0;
+                slider(Scene.CONTROLS[model][k],scene.params[model][k],planets?1:0,planets?4:200,
+                    planets?"":"%",v->scene.params[model][k]=v);
+            }
+        }
+        if (scene.shape==Scene.JUPITER) toggle("moons and shadows",scene.moons,v->scene.moons=v);
+        if (scene.cosmos()) {
+            toggle("stars",scene.stars,v->scene.stars=v);
+            slider("star count",scene.starCount,1,600,"",v->scene.starCount=v);
         }
     }
 
@@ -293,7 +368,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         TextView amount=label(value+suffix,14,TEXT);
         amount.setTypeface(Typeface.MONOSPACE);
         add(row,amount,WRAP,WRAP,0,0);
-        boolean compact=tab==2 || (tab==0 && scene.shape==Scene.PHOTO);
+        boolean compact=tab==2 || tab==0;
         if (!compact) add(controls,row,MATCH,WRAP,0,8);
         SeekBar bar=new SeekBar(this);
         bar.setContentDescription(name);
@@ -306,7 +381,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             public void onStopTrackingTouch(SeekBar b) {}
         });
         if (compact) {
-            row.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(dp(96),WRAP));
+            row.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(dp(102),WRAP));
             row.addView(bar,1,new LinearLayout.LayoutParams(0,dp(48),1));
             amount.setMinWidth(dp(60));
             amount.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
@@ -321,29 +396,63 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         add(controls,sw,MATCH,46,0,0);
     }
 
+    private List<String> paletteKeys() {
+        List<String> keys=new ArrayList<>();
+        for (String name:Scene.PALETTES) if (!prefs.getBoolean("hidden:"+name,false)) keys.add("default:"+name);
+        for (String key:new TreeSet<>(prefs.getAll().keySet())) if (key.startsWith("palette:")) keys.add(key);
+        String favorite=prefs.getString("favorite","");
+        if (keys.remove(favorite)) keys.add(0,favorite);
+        return keys;
+    }
+
+    private int[] paletteFor(String key) {
+        if (key.startsWith("default:")) return Scene.COLORS[Arrays.asList(Scene.PALETTES).indexOf(key.substring(8))];
+        return Scene.unpack(prefs.getString(key,null)).colors();
+    }
+
     private void paletteControls() {
         HorizontalScrollView strip=new HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(false);
         LinearLayout row=box(true);
         strip.addView(row);
         int selected=0;
-        for (int i=0;i<Scene.PALETTES.length;i++) {
-            int[] p=Scene.COLORS[i];
-            boolean match=p[0]==scene.ink && p[1]==scene.halo && p[2]==scene.bg;
+        List<String> keys=paletteKeys();
+        for (int i=0;i<keys.size();i++) {
+            String key=keys.get(i);
+            int[] p=paletteFor(key);
+            boolean match=Arrays.equals(Arrays.copyOf(p,6),scene.colors());
             if (match) selected=i;
-            TextView t=button(Scene.PALETTES[i],match,()->{ scene.palette(p); changed(); rebuild(); });
-            t.setSelected(match);
+            TextView t=button((key.equals(prefs.getString("favorite",""))?"★ ":"")+key.substring(8),match,()->{ scene.palette(p); changed(); rebuild(); });
+            t.setSelected(match); t.setMaxLines(2); t.setEllipsize(TextUtils.TruncateAt.END);
             add(row,t,90,54,0,i==0?0:7);
         }
         int offset=dp(Math.max(0,selected-1)*97);
         strip.post(()->strip.scrollTo(offset,0));
-        add(controls,strip,MATCH,WRAP,0,8);
+        if (!keys.isEmpty()) add(controls,strip,MATCH,WRAP,0,8);
         slider("glow",scene.glow,0,200,"%",v->scene.glow=v);
         LinearLayout colors=box(true);
         add(controls,colors,MATCH,52,0,4);
         color(colors,"text",scene.ink,v->scene.ink=v);
         color(colors,"glow",scene.halo,v->scene.halo=v);
         color(colors,"bg",scene.bg,v->scene.bg=v);
+        if (scene.cosmos()) {
+            boolean model=scene.model();
+            int tint=model?scene.accent:scene.moonColor;
+            linkedColor(model?"accent":"moon color",tint,v->{ if (model) scene.accent=v; else scene.moonColor=v; });
+            linkedColor("star color",scene.starColor,v->scene.starColor=v);
+            add(controls,button("original colors",false,()->{
+                scene.original(); changed(); rebuild();
+            }),MATCH,46,0,8);
+        }
+    }
+
+    private void linkedColor(String name,int value,IntConsumer setter) {
+        LinearLayout row=box(true);
+        add(controls,row,MATCH,50,0,8);
+        color(row,name,value==0?scene.ink:value,setter);
+        TextView link=button("follow text color",value==0,()->{ setter.accept(0); changed(); rebuild(); });
+        link.setTextSize(13);
+        add(row,link,0,MATCH,1,6);
     }
 
     private void color(LinearLayout parent,String name,int rgb,IntConsumer change) {
@@ -433,40 +542,69 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
                     field.setError("enter a unique name"); return;
                 }
                 Scene item=Scene.unpack(scene.pack());
-                if (palette) { item.photo=""; item.shape=1; item.scale=94; }
+                if (palette) { item=new Scene(); item.palette(scene.colors()); }
                 prefs.edit().putString(prefix+name,item.pack()).apply();
                 save.dismiss(); library(palette);
             });
         }),MATCH,50,0,12);
         if (!palette) {
-            for (int shape:new int[]{1,0,4}) {
+            for (int shape:new int[]{1,0,4,Scene.JUPITER}) {
                 Scene preset=new Scene();
                 preset.shape=shape;
                 if (shape==1) preset.palette(Scene.COLORS[0]);
                 if (shape==0) { preset.palette(Scene.COLORS[8]); preset.snow=44; preset.shimmer=true; }
                 if (shape==4) { preset.palette(Scene.COLORS[5]); preset.snow=0; preset.shimmer=true; }
-                String name=shape==1?"dusk":shape==0?"frost":"eclipse";
-                add(list,button(name,false,()->{ scene=preset; changed(); rebuild(); dialog.dismiss(); }),MATCH,48,0,8);
+                if (shape==Scene.JUPITER) {
+                    preset.original(); preset.scale=100; preset.glow=100; preset.snow=0;
+                    preset.speed=preset.fall=100; preset.detail=1;
+                }
+                String name=shape==1?"dusk":shape==0?"frost":shape==4?"eclipse":"jupiter";
+                add(list,button(name,false,()->{ scene=preset; group=scene.group(); changed(); rebuild(); dialog.dismiss(); }),MATCH,48,0,8);
             }
         }
-        for (String key:new TreeSet<>(prefs.getAll().keySet())) if (key.startsWith(prefix)) {
+        List<String> keys=new ArrayList<>();
+        if (palette) keys=paletteKeys();
+        else for (String key:new TreeSet<>(prefs.getAll().keySet())) if (key.startsWith(prefix)) keys.add(key);
+        for (String key:keys) {
             String name=key.substring(prefix.length());
             LinearLayout row=box(true);
             add(row,button(name,false,()->{
-                Scene item=Scene.unpack(prefs.getString(key,null));
-                if (palette) scene.palette(new int[]{item.ink,item.halo,item.bg});
-                else scene=item;
+                if (palette) scene.palette(paletteFor(key));
+                else {
+                    scene=Scene.unpack(prefs.getString(key,null));
+                    scene.resetClocks();
+                    group=scene.group();
+                }
                 changed(); rebuild(); dialog.dismiss();
             }),0,50,1,0);
+            if (palette) {
+                boolean preferred=key.equals(prefs.getString("favorite",""));
+                TextView star=button(preferred?"★":"☆",preferred,()->{
+                    prefs.edit().putString("favorite",preferred?"":key).apply();
+                    scene.palette(paletteFor(key));
+                    changed(); rebuild(); dialog.dismiss();
+                });
+                star.setContentDescription((preferred?"unfavorite ":"favorite ")+name);
+                add(row,star,46,50,0,6);
+            }
             TextView remove=button("×",false,()->new AlertDialog.Builder(this,R.style.Dialog)
                 .setMessage("delete “"+name+"”?").setNegativeButton("cancel",null)
                 .setPositiveButton("delete",(d,w)->{
-                    prefs.edit().remove(key).apply(); list.removeView(row);
+                    SharedPreferences.Editor edit=prefs.edit();
+                    if (key.startsWith("default:")) edit.putBoolean("hidden:"+name,true);
+                    else edit.remove(key);
+                    if (key.equals(prefs.getString("favorite",""))) edit.remove("favorite");
+                    edit.apply(); list.removeView(row); rebuild();
                 }).show());
             remove.setContentDescription("delete "+name);
             add(row,remove,50,50,0,8);
             add(list,row,MATCH,WRAP,0,8);
         }
+        if (palette) add(list,button("restore defaults",false,()->{
+            SharedPreferences.Editor edit=prefs.edit();
+            for (String name:Scene.PALETTES) edit.remove("hidden:"+name);
+            edit.apply(); rebuild(); dialog.dismiss(); library(true);
+        }),MATCH,48,0,8);
         dialog.show();
     }
 
@@ -508,7 +646,8 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
                 runOnUiThread(()->{
                     if (isDestroyed() || pending!=uri) return;
                     pending=null;
-                    scene.shape=Scene.PHOTO; scene.scale=100; scene.photo=id; scene.invert=false;
+                    scene.select(Scene.PHOTO); group=scene.group(); scene.scale=100; scene.photo=id; scene.invert=false;
+                    scene.framing=0; scene.alignX=scene.alignY=50;
                     tab=0; changed(); rebuild();
                 });
             } catch (IOException | RuntimeException e) {
@@ -541,7 +680,11 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         prefs.edit().putString("draft",scene.pack()).apply();
         refresh();
     }
-    private void refresh() { loop.update(preview.getHolder(),scene.pack(),running); }
+    private void refresh() {
+        Point size=new Point();
+        if (!full && (inspect || scene.shape==Scene.PHOTO)) getWindowManager().getDefaultDisplay().getRealSize(size);
+        loop.update(preview.getHolder(),scene.pack(),running,false,size.x,size.y,inspect);
+    }
 
     @Override public void surfaceCreated(SurfaceHolder holder) { refresh(); }
     @Override public void surfaceChanged(SurfaceHolder holder,int f,int w,int h) { refresh(); }
@@ -549,6 +692,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (pending!=null) state.putParcelable("pending",pending);
+        state.putInt("group",group); state.putBoolean("inspect",inspect);
         state.putInt("tab",tab); state.putBoolean("full",full);
     }
     @Override protected void onResume() {

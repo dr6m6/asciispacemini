@@ -16,3 +16,7 @@ if [[ ! -e "$ANDROID_BUILD_TOOLS/aapt2" ]]; then
     get tools.zip bd3a4966912eb8b30ed0d00b0cda6b6543b949d5ffe00bea54c04c81e1561d88 https://dl.google.com/android/repository/build-tools_r35_linux.zip
     unzip -qo build/tools.zip -d build/sdk
 fi
+if [[ ! -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]]; then
+    get ndk.zip 4abbbcdc842f3d4879206e9695d52709603e52dd68d3c1fff04b3b5e7a308ecf https://dl.google.com/android/repository/android-ndk-r29-linux.zip
+    unzip -qo build/ndk.zip -d build/sdk
+fi

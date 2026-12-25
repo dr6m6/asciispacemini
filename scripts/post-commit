@@ -1,0 +1,15 @@
+#!/bin/sh
+# Local hook for the asciispace checkout. Only read the sibling revision.
+pin=../asciispacemini/generator/desktop.rev
+if ! test -r "$pin"; then
+    echo "asciispace mini: нет соседней копии. проверь, нужен ли перенос в android." >&2
+    exit 0
+fi
+read -r base < "$pin"
+case "$base" in
+    *[!0-9a-f]*|'') exit 0 ;;
+esac
+if ! git diff --quiet "$base" HEAD -- engine plugin '*.mjs' ':!*.test.mjs'; then
+    echo "asciispace mini: есть изменения для проверки. в ../asciispacemini запусти bash scripts/desktop.sh" >&2
+fi
+exit 0
