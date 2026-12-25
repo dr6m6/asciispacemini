@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.dr6m6.asciispacemini" android:versionCode="2" android:versionName="1.1">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="33" />
+    <uses-feature android:name="android.software.live_wallpaper" android:required="true" />
+    <application android:label="@string/app" android:icon="@mipmap/launcher"
+        android:theme="@style/Studio" android:allowBackup="false">
+        <activity android:name=".Studio" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service android:name=".SpaceWallpaper" android:exported="true"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper" />
+        </service>
+    </application>
+</manifest>

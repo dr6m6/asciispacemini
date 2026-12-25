@@ -1,0 +1,11 @@
+build/
+out/
+.env*
+*.pass
+*.p12
+*.jks
+*.keystore
+*.apk
+.idea/
+.direnv/
+local.properties
