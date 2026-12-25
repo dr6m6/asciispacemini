@@ -255,7 +255,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
                         }).show()),MATCH,46,0,6);
                 } else if (scene.shape!=Scene.PHOTO)
                     toggle(Scene.MOTIONS[scene.shape],scene.motion,v->scene.motion=v);
-                if (scene.cosmos() && scene.stars) {
+                if (scene.isSpace() && scene.stars) {
                     toggle("star twinkle",scene.twinkle,v->scene.twinkle=v);
                     toggle("star drift",scene.drift,v->scene.drift=v);
                 }
@@ -329,7 +329,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     }
 
     private void sources() {
-        String[] groups=scene.photo.isEmpty()?Scene.GROUPS:new String[]{"shapes","live","nature","cosmos","photo"};
+        String[] groups=scene.photo.isEmpty()?Scene.GROUPS:new String[]{"shapes","live","nature","space","photo"};
         choices(groups,group,v->{
             group=v;
             if (v==Scene.GROUPS.length) scene.select(Scene.PHOTO);
@@ -356,7 +356,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             }
         }
         if (scene.shape==Scene.JUPITER) toggle("moons and shadows",scene.moons,v->scene.moons=v);
-        if (scene.cosmos()) {
+        if (scene.isSpace()) {
             toggle("stars",scene.stars,v->scene.stars=v);
             slider("star count",scene.starCount,1,600,"",v->scene.starCount=v);
         }
@@ -435,7 +435,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         color(colors,"text",scene.ink,v->scene.ink=v);
         color(colors,"glow",scene.halo,v->scene.halo=v);
         color(colors,"bg",scene.bg,v->scene.bg=v);
-        if (scene.cosmos()) {
+        if (scene.isSpace()) {
             boolean model=scene.model();
             int tint=model?scene.accent:scene.moonColor;
             linkedColor(model?"accent":"moon color",tint,v->{ if (model) scene.accent=v; else scene.moonColor=v; });

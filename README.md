@@ -30,11 +30,11 @@ while asciispace mini is active, you can edit a draft without changing your wall
 
 ### choose a scene
 
-under **scene**, choose **shapes**, **live scenes**, **nature** or **cosmos**. tap a thumbnail, then scroll down for scale, character size and the selected model’s controls. **100%** shows the center at native render resolution. tap the preview to see the full phone layout.
+under **scene**, choose **shapes**, **live scenes**, **nature** or **space**. tap a thumbnail, then scroll down for scale, character size and the selected model’s controls. **100%** shows the center at native render resolution. tap the preview to see the full phone layout.
 
 - **live scenes** includes luna, saturn, jelly, bloom, tide, abyss, eclipse and galaxy.
 - **nature** includes aurora, sakura, manta, eye and peaks.
-- **cosmos** includes jupiter, whirlpool, nursery, comet, binary, helix, sombrero, pulsar and sun. each model after jupiter has three sliders and remembers its own palette. **color → original colors** restores the scene’s colors and keeps the model settings.
+- **space** includes jupiter, whirlpool, nursery, comet, binary, helix, sombrero, pulsar and sun. each model after jupiter has three sliders and remembers its own palette. **color → original colors** restores the scene’s colors and keeps the model settings.
 
 open the **jupiter** template for warm colors. selecting jupiter directly keeps your current palette. its four moons and their shadows follow an approximate offline model. **motion → orbit speed** goes up to 3600×. return to 1× to follow the system clock. the star count, drift, twinkle and colors are separate from the planet. **fx speed** changes shimmer and star movement.
 

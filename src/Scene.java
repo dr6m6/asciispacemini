@@ -18,7 +18,7 @@ final class Scene {
     static final String[] MOTIONS={"split","flap wings","spin","bend feather","rock","unfurl",null,
         "rotate","orbit","swim","open petals",null,"ripples","swirl",null,"move shadow","revolve",
         null,null,null,"drift","fall","glide","blink","move fog"};
-    static final String[] GROUPS={"shapes","live scenes","nature","cosmos"};
+    static final String[] GROUPS={"shapes","live scenes","nature","space"};
     static final int[][] GROUP_IDS={{0,1,2,3,4,5},{7,8,9,10,12,13,15,16},{20,21,22,23,24},
         {25,26,27,28,29,30,31,32,33}};
     static final String[] SEASONS={"snow","petals","seeds","leaves"};
@@ -86,8 +86,8 @@ final class Scene {
     }
 
     boolean model() { return shape>=FIRST_MODEL; }
-    boolean cosmos() { return shape>=JUPITER; }
-    int group() { return shape==PHOTO?GROUPS.length:cosmos()?3:shape>=20?2:shape>PHOTO?1:0; }
+    boolean isSpace() { return shape>=JUPITER; }
+    int group() { return shape==PHOTO?GROUPS.length:isSpace()?3:shape>=20?2:shape>PHOTO?1:0; }
     private int bank() { return model()?shape-JUPITER:0; }
     int[] colors() { return new int[]{ink,halo,bg,accent,starColor,moonColor}; }
 
@@ -153,7 +153,7 @@ final class Scene {
             fall+" "+fps+" "+hex(bg)+" "+(detail+1)+" "+hex(ink)+" "+hex(halo)+" "+hex(tints[season])+
             " "+glow+" "+(invert?1:0)+" "+((model()?spaceMotion:motion)?1:0)+" "+speed;
         if (shape==PHOTO) return line+" "+(framing+1)+" "+alignX+" "+alignY;
-        if (!cosmos()) return line;
+        if (!isSpace()) return line;
         int tint=model()?accent:moonColor;
         line+=" "+((twinkle?2:0)+(drift?4:0))+" "+(moons?1:0)+" "+(stars?starCount:0)+" "+
             hex(tint==0?ink:tint)+" "+hex(starColor==0?ink:starColor);
