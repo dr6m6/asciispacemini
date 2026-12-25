@@ -14,7 +14,7 @@ live ascii wallpapers for android. pick one of 28 animated scenes or turn a phot
 | **star** | **thorn** | **moth** |
 | ![an amber star spinning around its center](docs/demos/star.gif) | ![green thorns unfolding one by one](docs/demos/thorn.gif) | ![a lilac moth flapping its wings](docs/demos/moth.gif) |
 
-the studio starts in black and white. try **wine**, **frost**, **silver**, **amber**, **jade** and **dusk** under **color** to match the gallery.
+the studio starts in black and white. try **wine**, **frost**, **silver**, **amber**, **jade** and **dusk** under **palettes** to match the gallery.
 
 ## installation
 
@@ -30,17 +30,19 @@ while asciispace mini is active, you can edit a draft without changing your wall
 
 ### choose a scene
 
-under **scene**, choose **shapes**, **live scenes**, **nature** or **space**. tap a thumbnail, then scroll down for scale, character size and the selected model’s controls. **100%** shows the center at native render resolution. tap the preview to see the full phone layout.
+below the preview, choose **shapes**, **live scenes**, **space** or **nature**. tap a scene name to see it above. **fit** shows the entire scene and **100%** shows the center at native render resolution. tap the preview to see the full phone layout.
+
+scroll down to adjust scale and detail under **image**. for space scenes, open **scene** to adjust the model and stars.
 
 - **live scenes** includes luna, saturn, jelly, bloom, tide, abyss, eclipse and galaxy.
 - **nature** includes aurora, sakura, manta, eye and peaks.
-- **space** includes jupiter, whirlpool, nursery, comet, binary, helix, sombrero, pulsar and sun. each model after jupiter has three sliders and remembers its own palette. **color → original colors** restores the scene’s colors and keeps the model settings.
+- **space** includes jupiter, whirlpool, nursery, comet, binary, helix, sombrero, pulsar and sun. each model after jupiter has three sliders and remembers its own palette. **image → original colors** restores the scene’s colors and keeps the model settings.
 
 open the **jupiter** template for warm colors. selecting jupiter directly keeps your current palette. its four moons and their shadows follow an approximate offline model. **motion → orbit speed** goes up to 3600×. return to 1× to follow the system clock. the star count, drift, twinkle and colors are separate from the planet. **fx speed** changes shimmer and star movement.
 
 ### slow down the wings
 
-pick **moth** in **scene**. set **scale** to 94% and **glow** to 135% under **color**. select **mono** for the opening animation. under **motion**, turn on **flap wings**, set **speed** to 70% and choose a **frame limit** of 24 fps. drag speed down to 1% to see the wings almost stop.
+pick **moth** in **shapes**. set **scale** to 94% and **glow level** to 135% under **image**. select **palettes → mono** for the opening animation. under **motion**, turn on **flap wings**, set **speed** to 70% and choose a **frame limit** of 24 fps. drag speed down to 1% to see the wings almost stop.
 
 **shimmer** varies the light and letters. **seasons** offers snow, petals, seeds and leaves. each remembers its color. amount and fall speed are shared. to freeze a scene, turn off its motion switches and set amount to zero. jupiter always follows its orbit.
 
@@ -48,9 +50,9 @@ pick **moth** in **scene**. set **scale** to 94% and **glow** to 135% under **co
 
 ### use a photo
 
-tap **choose photo** in **scene**. the system picker lets you share a single file with the app. asciispace mini stores a brightness map locally. the original stays in place.
+tap **choose photo** below the preview. the system picker lets you share a single file with the app. asciispace mini stores a brightness map locally. the original stays in place.
 
-photos start at 100%. **fit** keeps the whole picture, **crop** fills the screen and **stretch** changes the proportions to fill it. choosing a mode resets scale to 100%. adjust **horizontal** and **vertical** to change the framing, or tap **center image**. after trying another scene, tap **photo** to return. **invert image** reverses the brightness while keeping the palette.
+photos start at 100%. under **framing**, **fit** keeps the whole picture, **crop** fills the screen and **stretch** changes the proportions to fill it. choosing a mode resets scale to 100%. adjust **horizontal** and **vertical** to change the framing, or tap **center image**. after trying another scene, tap **photo** to return. **image → invert image** reverses the brightness while keeping the palette.
 
 scale runs from 25% to 200%. all scenes and photos use the same four detail levels.
 
@@ -63,7 +65,7 @@ scale runs from 25% to 200%. all scenes and photos use the same four detail leve
 
 ### keep a favorite
 
-under **color**, swipe through the palettes or tap **text**, **glow** and **bg** to enter a hex value or adjust the rgb sliders. **my palettes** also saves moon, star and accent colors. tap a star to apply a favorite and move it to the front. **restore defaults** brings back deleted built-in palettes.
+choose a preset under **palettes**. to edit individual colors, open **image** and tap **text**, **glow** or **background**. enter a hex value or adjust the rgb sliders. **palettes → my palettes** also saves moon, star and accent colors. tap a star to apply a favorite and move it to the front. **restore defaults** brings back deleted built-in palettes.
 
 open **templates** and tap **save scene** to keep the whole setup, including the brightness map for an imported photo.
 

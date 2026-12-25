@@ -2,7 +2,7 @@
     <string name="app">asciispace mini</string>
     <string name="description">live ascii wallpapers</string>
     <style name="Studio" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:fontFamily">sans</item>
+        <item name="android:fontFamily">monospace</item>
         <item name="android:windowBackground">#000000</item>
         <item name="android:statusBarColor">#000000</item>
         <item name="android:navigationBarColor">#000000</item>
@@ -10,6 +10,7 @@
         <item name="android:colorControlActivated">#ffffff</item>
     </style>
     <style name="Dialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:fontFamily">monospace</item>
         <item name="android:colorAccent">#ffffff</item>
         <item name="android:colorControlActivated">#ffffff</item>
         <item name="android:colorBackground">#181818</item>

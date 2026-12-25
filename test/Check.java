@@ -27,11 +27,15 @@ public final class Check {
         r.draw(Scene.unpack(initial.pack()),null,.4,.7);
         check(Arrays.stream(r.pixels).anyMatch(c->(c&0xffffff)!=(c&255)*0x010101));
         int count=0;
+        Scene photoGroup=new Scene();
+        photoGroup.select(Scene.PHOTO);
+        check(photoGroup.group()==Scene.GROUPS.length);
         Renderer fresh=new Renderer(1080,2400);
         final double utc=1798232700;
         for (int[] group:Scene.GROUP_IDS) for (int i:group) {
             Scene s=new Scene();
             s.select(i); s.snow=0;
+            check(Scene.GROUP_IDS[s.group()]==group);
             if (i<6) s.palette(Scene.COLORS[new int[]{5,0,6,8,1,7}[i]]);
             if (i==Scene.JUPITER) s.original();
             check(s.pack().equals(Scene.unpack(s.pack()).pack()));

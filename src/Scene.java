@@ -18,9 +18,9 @@ final class Scene {
     static final String[] MOTIONS={"split","flap wings","spin","bend feather","rock","unfurl",null,
         "rotate","orbit","swim","open petals",null,"ripples","swirl",null,"move shadow","revolve",
         null,null,null,"drift","fall","glide","blink","move fog"};
-    static final String[] GROUPS={"shapes","live scenes","nature","space"};
-    static final int[][] GROUP_IDS={{0,1,2,3,4,5},{7,8,9,10,12,13,15,16},{20,21,22,23,24},
-        {25,26,27,28,29,30,31,32,33}};
+    static final String[] GROUPS={"shapes","live scenes","space","nature"};
+    static final int[][] GROUP_IDS={{0,1,2,3,4,5},{7,8,9,10,12,13,15,16},
+        {25,26,27,28,29,30,31,32,33},{20,21,22,23,24}};
     static final String[] SEASONS={"snow","petals","seeds","leaves"};
     static final int[] RATES={1,5,10,30,60,120,300,600,1200,1800,3600};
     static final String[][] CONTROLS={
@@ -87,7 +87,7 @@ final class Scene {
 
     boolean model() { return shape>=FIRST_MODEL; }
     boolean isSpace() { return shape>=JUPITER; }
-    int group() { return shape==PHOTO?GROUPS.length:isSpace()?3:shape>=20?2:shape>PHOTO?1:0; }
+    int group() { return shape==PHOTO?GROUPS.length:isSpace()?2:shape>=20?3:shape>PHOTO?1:0; }
     private int bank() { return model()?shape-JUPITER:0; }
     int[] colors() { return new int[]{ink,halo,bg,accent,starColor,moonColor}; }
 

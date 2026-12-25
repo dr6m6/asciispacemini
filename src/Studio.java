@@ -16,26 +16,34 @@ import java.util.concurrent.*;
 import java.util.function.*;
 
 public final class Studio extends Activity implements SurfaceHolder.Callback {
-    private static final int TEXT=Color.WHITE, MUTED=0xffb5b5b5,
-        PANEL=0xff1d1d1d, DARK=Color.BLACK, MATCH=-1, WRAP=-2;
-    private static final String[] TABS={"scene","color","motion","seasons"};
+    private static final int TEXT=Color.WHITE, MUTED=0xffaaaab0, LINE=0xff555559,
+        PANEL=0xff1b1c1c, DARK=Color.BLACK, MATCH=-1, WRAP=-2;
+    private static final int IMAGE=0, MOTION=1, MODEL=2, FRAMING=3, SEASONS=4, PALETTES=5;
+    private static final String[] TABS={"image","motion","scene","framing","seasons","palettes"};
     private final ExecutorService io=Executors.newSingleThreadExecutor();
-    private final Bitmap[] icons=new Bitmap[Scene.NAMES.length];
     private Scene scene;
     private SharedPreferences prefs;
     private RenderLoop loop;
     private SurfaceView preview;
-    private ImageView expand;
-    private LinearLayout header,editor,tabs,controls,footer;
-    private ScrollView scroll;
-    private TextView apply,extraAction;
-    private boolean running,full;
+    private LinearLayout header,toolbar,gallery,controls,footer,stage;
+    private ScrollView scroll,sources;
+    private TextView apply,title;
+    private boolean running,full,inspect;
     private Uri pending;
     private static boolean cleaned;
-    private int tab,group;
-    private boolean inspect;
-    private TextView zoom;
+    private int tab,group,margin,particles=44;
     private float density;
+
+    // Match glyph even on OxygenOS, where "monospace" can be proportional.
+    private static Typeface mono() {
+        for (String file:new String[]{"/system/fonts/DroidSansMono.ttf","/system/fonts/RobotoMono-Regular.ttf"}) {
+            try {
+                if (new File(file).canRead()) return Typeface.createFromFile(file);
+            } catch (RuntimeException ignored) {}
+        }
+        return Typeface.MONOSPACE;
+    }
+    private static final Typeface MONO=mono();
 
     private int dp(int value) { return Math.round(value*density); }
 
@@ -56,6 +64,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     private TextView label(String name,int size,int color) {
         TextView t=new TextView(this);
         t.setText(name);
+        t.setTypeface(MONO);
         t.setTextSize(size);
         t.setTextColor(color);
         t.setGravity(Gravity.CENTER_VERTICAL);
@@ -72,18 +81,41 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
 
     private void action(View view,int bg,int border,Runnable callback) {
         view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44888888),
-            shape(bg,15,border),shape(TEXT,15,0)));
+            shape(bg,6,border),shape(TEXT,6,0)));
         view.setOnClickListener(v->callback.run());
         view.setFocusable(true);
     }
 
+    private void fitText(TextView view,int min,int max) {
+        view.setMaxLines(1);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        // Honour the user's font scale up to the space available in the row.
+        int preferred=Math.round(android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_SP,max,getResources().getDisplayMetrics()));
+        view.setAutoSizeTextTypeUniformWithConfiguration(dp(min),Math.max(dp(min)+1,preferred),1,
+            android.util.TypedValue.COMPLEX_UNIT_PX);
+    }
+
     private TextView button(String name,boolean primary,Runnable callback) {
-        TextView t=label(name,15,primary?DARK:TEXT);
-        t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        TextView t=label(name,13,primary?DARK:TEXT);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(8),0,dp(8),0);
-        action(t,primary?TEXT:PANEL,0,callback);
+        t.setPadding(dp(6),0,dp(6),0);
+        action(t,primary?TEXT:Color.TRANSPARENT,primary?0:LINE,callback);
         return t;
+    }
+
+    private TextView option(String name,boolean selected,Runnable callback) {
+        TextView t=button(name,selected,callback);
+        t.setSelected(selected);
+        t.setPadding(dp(2),0,dp(2),0);
+        fitText(t,10,13);
+        return t;
+    }
+
+    private void divider(LinearLayout parent,int gap) {
+        View line=new View(this);
+        line.setBackgroundColor(0xff303033);
+        add(parent,line,MATCH,1,0,gap);
     }
 
     @Override public void onCreate(Bundle state) {
@@ -92,81 +124,88 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         prefs=RenderLoop.preferences(this);
         scene=Scene.unpack(prefs.getString("draft",prefs.getString("active",null)));
         group=scene.group();
+        tab=defaultTab();
         if (state!=null) {
             tab=state.getInt("tab");
             group=state.getInt("group");
             inspect=state.getBoolean("inspect");
+            particles=state.getInt("particles",44);
         }
         loop=new RenderLoop(this);
 
+        int width=getResources().getConfiguration().screenWidthDp;
+        int height=getResources().getConfiguration().screenHeightDp;
+        boolean wide=width>=640 || (width>=520 && width>height);
+        boolean split=wide && height>=500;
+        boolean shortScreen=height<560;
+        margin=width<360?12:18;
         LinearLayout root=box(false);
-        header=box(true);
-        header.setPadding(dp(18),0,dp(16),0);
-        ImageView mark=new ImageView(this);
-        mark.setImageResource(R.drawable.sparkles);
-        add(header,mark,26,26,0,0);
-        TextView brand=label("",19,TEXT);
-        brand.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
-        SpannableString title=new SpannableString("asciispace mini");
-        title.setSpan(new android.text.style.RelativeSizeSpan(.69f),10,title.length(),0);
-        title.setSpan(new android.text.style.ForegroundColorSpan(MUTED),10,title.length(),0);
-        brand.setText(title);
-        brand.setMaxLines(1);
-        brand.setPadding(0,0,dp(8),0);
-        brand.setAutoSizeTextTypeUniformWithConfiguration(11,19,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        add(header,brand,0,MATCH,1,8);
+        header=box(false);
+        header.setPadding(dp(margin),dp(shortScreen?4:14),dp(margin),0);
+        LinearLayout top=box(true);
+        add(header,top,MATCH,WRAP,0,0);
+        LinearLayout heading=box(false);
+        TextView brand=label("asciispace  /  mini",13,MUTED);
+        fitText(brand,10,13);
+        add(heading,brand,MATCH,19,0,0);
+        title=label("",27,TEXT);
+        title.setPaintFlags(title.getPaintFlags()|Paint.FAKE_BOLD_TEXT_FLAG);
+        fitText(title,16,27);
+        add(heading,title,MATCH,34,0,0);
+        add(top,heading,0,WRAP,1,0);
         TextView library=button("templates",false,()->library(false));
-        library.setTextSize(14);
-        add(header,library,WRAP,40,0,0);
-        add(root,header,MATCH,56,0,0);
+        fitText(library,11,14);
+        add(top,library,104,44,0,8);
+        divider(header,shortScreen?4:12);
+        add(root,header,MATCH,WRAP,0,0);
 
-        boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout body=box(wide);
         add(root,body,MATCH,0,1,0);
+        LinearLayout left=box(false);
+        add(body,left,wide?0:MATCH,wide?MATCH:0,wide?1:.43f,0);
+        stage=box(false);
         preview=new SurfaceView(this);
         preview.setContentDescription("open full-screen preview");
         preview.getHolder().setFormat(PixelFormat.RGBA_8888);
         preview.getHolder().addCallback(this);
         preview.setOnClickListener(v->fullscreen(!full));
-        FrameLayout stage=new FrameLayout(this);
-        stage.addView(preview,new FrameLayout.LayoutParams(MATCH,MATCH));
-        expand=new ImageView(this);
-        expand.setImageResource(R.drawable.expand);
-        expand.setPadding(dp(13),dp(13),dp(13),dp(13));
-        expand.setBackground(shape(0x99000000,24,0));
-        expand.setContentDescription("open full-screen preview");
-        expand.setOnClickListener(v->fullscreen(true));
-        FrameLayout.LayoutParams corner=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.BOTTOM|Gravity.END);
-        corner.setMargins(0,0,dp(12),dp(8));
-        stage.addView(expand,corner);
-        zoom=button(inspect?"fit":"100%",false,()->{
-            inspect=!inspect; zoom.setText(inspect?"fit":"100%"); refresh();
-        });
-        zoom.setTextSize(13);
-        FrameLayout.LayoutParams left=new FrameLayout.LayoutParams(dp(60),dp(40),Gravity.BOTTOM|Gravity.START);
-        left.setMargins(dp(12),0,0,dp(12));
-        stage.addView(zoom,left);
-        add(body,stage,wide?0:MATCH,wide?MATCH:0,wide?.85f:1f,0);
+        add(stage,preview,MATCH,MATCH,0,0);
+        add(left,stage,MATCH,0,1,0);
+        framePreview();
+        toolbar=box(true);
+        toolbar.setPadding(dp(margin),0,dp(margin),0);
+        add(left,toolbar,MATCH,42,0,8);
 
-        editor=box(false);
-        editor.setPadding(dp(16),0,dp(16),0);
-        tabs=box(true);
-        add(editor,tabs,MATCH,44,0,8);
+        // A tablet can show the complete source column next to the inspector.
+        // On shorter screens keep the preview stationary while controls scroll.
+        gallery=box(false);
         controls=box(false);
-        controls.setGravity(Gravity.TOP);
+        LinearLayout content=box(false);
+        content.setGravity(Gravity.TOP);
+        if (split) {
+            sources=new ScrollView(this);
+            sources.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
+            sources.setPadding(dp(margin),0,dp(margin),0);
+            sources.addView(gallery,new ScrollView.LayoutParams(MATCH,WRAP));
+            add(left,sources,MATCH,0,1,8);
+        } else {
+            add(content,gallery,MATCH,WRAP,0,0);
+            divider(content,14);
+        }
+        add(content,controls,MATCH,WRAP,0,split?0:14);
         scroll=new ScrollView(this);
-        scroll.addView(controls,new ScrollView.LayoutParams(MATCH,WRAP));
-        add(editor,scroll,MATCH,0,1,6);
-        // Both actions stay fully visible even when the controls need scrolling.
-        extraAction=button("",false,()->{ if (tab==0) pick(); else library(true); });
-        add(editor,extraAction,MATCH,48,0,8);
-        add(body,editor,wide?0:MATCH,wide?MATCH:200,wide?1:.55f,0);
+        scroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
+        scroll.setPadding(wide?0:dp(margin),0,dp(margin),0);
+        scroll.addView(content,new ScrollView.LayoutParams(MATCH,WRAP));
+        add(body,scroll,wide?0:MATCH,wide?MATCH:0,wide?1.12f:.57f,wide?4:10);
 
-        footer=box(true);
-        footer.setPadding(dp(16),dp(10),dp(16),dp(14));
+        footer=box(false);
+        footer.setPadding(dp(margin),0,dp(margin),dp(shortScreen?6:12));
+        divider(footer,shortScreen?6:10);
         apply=button("set wallpaper",true,this::install);
-        apply.setTextSize(16);
-        add(footer,apply,0,54,1,0);
+        apply.setTextSize(15);
+        apply.setPaintFlags(apply.getPaintFlags()|Paint.FAKE_BOLD_TEXT_FLAG);
+        add(footer,apply,MATCH,shortScreen?44:50,0,shortScreen?6:10);
         add(root,footer,MATCH,WRAP,0,0);
         setContentView(root);
         rebuild();
@@ -175,8 +214,12 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             cleaned=true;
             io.execute(this::prunePhotos);
         }
-        io.execute(this::thumbnails);
         if (state!=null && state.containsKey("pending")) importPhoto(state.getParcelable("pending"));
+    }
+
+    private void framePreview() {
+        int pad=full?0:dp(margin);
+        stage.setPadding(pad,full?0:dp(10),pad,0);
     }
 
     // Run once at startup, before imports. Files shared with a template or
@@ -196,7 +239,10 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
 
     private void fullscreen(boolean value) {
         full=value;
-        for (View v:new View[]{header,editor,footer,expand,zoom}) v.setVisibility(full?View.GONE:View.VISIBLE);
+        for (View v:new View[]{header,toolbar,footer,scroll,sources}) {
+            if (v!=null) v.setVisibility(full?View.GONE:View.VISIBLE);
+        }
+        framePreview();
         preview.setContentDescription(full?"back to editor":"open full-screen preview");
         getWindow().getDecorView().setSystemUiVisibility(full ?
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_FULLSCREEN : 0);
@@ -206,146 +252,149 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         if (full) fullscreen(false); else super.onBackPressed();
     }
 
-    private void thumbnails() {
-        Renderer r=new Renderer(420,420);
-        for (int[] ids:Scene.GROUP_IDS) for (int i:ids) {
-            if (isDestroyed()) return;
-            Scene s=new Scene();
-            s.select(i); s.motion=s.spaceMotion=false; s.snow=0; s.scale=100;
-            if (i==Scene.JUPITER) s.original();
-            r.draw(s,null,0,0);
-            Bitmap raw=Bitmap.createBitmap(r.pixels,420,420,Bitmap.Config.ARGB_8888);
-            Bitmap small=Bitmap.createScaledBitmap(raw,150,150,true);
-            raw.recycle();
-            runOnUiThread(()->{
-                icons[i]=small;
-                ImageView icon=controls.findViewWithTag(i);
-                if (icon!=null) icon.setImageBitmap(small);
-            });
+    private int defaultTab() {
+        return scene.shape==Scene.PHOTO?FRAMING:scene.isSpace()?MODEL:IMAGE;
+    }
+
+    private void updateToolbar() {
+        toolbar.removeAllViews();
+        boolean photo=scene.shape==Scene.PHOTO;
+        TextView pick=label(photo?"replace photo":"choose photo",14,TEXT);
+        pick.setGravity(Gravity.CENTER);
+        fitText(pick,10,14);
+        action(pick,PANEL,0,this::pick);
+        add(toolbar,pick,0,MATCH,3.2f,0);
+        for (int i=0;i<2;i++) {
+            boolean crop=i==1;
+            add(toolbar,option(crop?"100%":"fit",inspect==crop,()->{
+                inspect=crop; updateToolbar(); refresh();
+            }),0,MATCH,crop?1.15f:1,6);
         }
+        ImageView expand=new ImageView(this);
+        expand.setImageResource(R.drawable.expand);
+        expand.setPadding(dp(10),dp(10),dp(10),dp(10));
+        expand.setContentDescription("open full-screen preview");
+        action(expand,0,LINE,()->fullscreen(true));
+        add(toolbar,expand,44,MATCH,0,6);
     }
 
     private void rebuild() {
-        extraAction.setVisibility(tab<2?View.VISIBLE:View.GONE);
-        extraAction.setText(tab==1?"my palettes":scene.shape==Scene.PHOTO?"replace photo":"+  choose photo");
-        tabs.removeAllViews();
-        controls.removeAllViews();
-        scroll.scrollTo(0,0);
-        for (int i=0;i<TABS.length;i++) {
-            final int index=i;
-            TextView t=label(TABS[i],14,i==tab?TEXT:MUTED);
-            t.setGravity(Gravity.CENTER);
-            t.setSelected(i==tab);
-            action(t,i==tab?0xff292929:0,0,()->{ tab=index; rebuild(); });
-            add(tabs,t,0,MATCH,1,0);
+        title.setText(Scene.NAMES[scene.shape]);
+        updateToolbar();
+        gallery.removeAllViews();
+        String[] names=scene.photo.isEmpty()?Scene.GROUPS:new String[]{"shapes","live","space","nature","photo"};
+        row(gallery,names,group,0,v->{
+            group=v;
+            if (v==Scene.GROUPS.length) select(Scene.PHOTO);
+            else rebuild();
+        });
+        if (group<Scene.GROUPS.length) {
+            int[] ids=Scene.GROUP_IDS[group];
+            int columns=ids.length==8?4:3;
+            for (int i=0;i<ids.length;i+=columns) {
+                int start=i;
+                String[] labels=new String[Math.min(columns,ids.length-start)];
+                int selected=-1;
+                for (int j=0;j<labels.length;j++) {
+                    int id=ids[start+j];
+                    labels[j]=Scene.NAMES[id];
+                    if (scene.shape==id) selected=j;
+                }
+                row(gallery,labels,selected,6,j->select(ids[start+j]));
+            }
         }
-        switch (tab) {
-            case 0: sources(); break;
-            case 1: paletteControls(); break;
-            case 2:
-                if (scene.model()) toggle("animate scene",scene.spaceMotion,v->scene.spaceMotion=v);
-                else if (scene.shape==Scene.JUPITER) {
-                    String[] rates=new String[Scene.RATES.length];
-                    for (int i=0;i<rates.length;i++) rates[i]=Scene.RATES[i]+"×";
-                    add(controls,button("orbit speed   "+scene.rate+"×",false,()->
-                        new AlertDialog.Builder(this,R.style.Dialog).setTitle("orbit speed")
-                        .setItems(rates,(d,i)->{
-                            scene.setRate(Scene.RATES[i],System.nanoTime(),System.currentTimeMillis());
-                            changed(); rebuild();
-                        }).show()),MATCH,46,0,6);
-                } else if (scene.shape!=Scene.PHOTO)
-                    toggle(Scene.MOTIONS[scene.shape],scene.motion,v->scene.motion=v);
-                if (scene.isSpace() && scene.stars) {
-                    toggle("star twinkle",scene.twinkle,v->scene.twinkle=v);
-                    toggle("star drift",scene.drift,v->scene.drift=v);
-                }
-                toggle("shimmer",scene.shimmer,v->scene.shimmer=v);
-                slider(scene.shape==Scene.JUPITER?"fx speed":"speed",scene.speed,1,200,"%",v->scene.speed(v,false));
-                slider("frame limit",scene.fps,5,120," fps",v->scene.fps=v);
-                if (scene.shape!=Scene.PHOTO) {
-                    slider("lock lift",scene.lift,0,35,"%",v->scene.lift=v);
-                    add(controls,label("smaller figures can move higher on the lock screen",13,MUTED),MATCH,WRAP,0,2);
-                }
-                break;
-            case 3:
-                choices(Scene.SEASONS,scene.season,v->scene.season=v);
-                slider("amount",scene.snow,0,240,"",v->scene.snow=v);
-                slider("fall speed",scene.fall,1,200,"%",v->scene.speed(v,true));
-                color(controls,Scene.SEASONS[scene.season]+" color",scene.tints[scene.season],v->scene.tints[scene.season]=v);
-                break;
+        if (sources!=null) quickTemplates();
+        settings();
+    }
+
+    private void select(int id) {
+        scene.select(id);
+        if (scene.isSpace() || id==Scene.PHOTO || tab==MODEL || tab==FRAMING) tab=defaultTab();
+        changed(); rebuild();
+        scroll.scrollTo(0,0);
+    }
+
+    private void row(LinearLayout parent,String[] labels,int selected,int gap,IntConsumer change) {
+        LinearLayout row=box(true);
+        add(parent,row,MATCH,40,0,gap);
+        for (int i=0;i<labels.length;i++) {
+            int index=i;
+            TextView t=option(labels[i],i==selected,()->change.accept(index));
+            add(row,t,0,MATCH,labels[i].length()>9?1.6f:1,i==0?0:5);
         }
     }
 
     private void choices(String[] names,int selected,IntConsumer change) {
-        LinearLayout row=box(true);
-        add(controls,row,MATCH,44,0,6);
-        for (int i=0;i<names.length;i++) {
+        row(controls,names,selected,6,v->{ change.accept(v); changed(); settings(); });
+    }
+
+    private void settings() {
+        controls.removeAllViews();
+        LinearLayout tabs=box(true);
+        add(controls,tabs,MATCH,42,0,0);
+        for (int i=0;i<TABS.length;i++) {
+            if ((i==MODEL && !scene.isSpace()) || (i==FRAMING && scene.shape!=Scene.PHOTO)) continue;
             int index=i;
-            TextView t=button(names[i],i==selected,()->{
-                int y=scroll.getScrollY();
-                change.accept(index); changed(); rebuild();
-                scroll.post(()->scroll.scrollTo(0,y));
+            TextView t=option(TABS[i],i==tab,()->{
+                tab=index; settings();
+                scroll.post(()->scroll.smoothScrollTo(0,controls.getTop()));
             });
-            t.setPadding(dp(2),0,dp(2),0);
-            t.setMaxLines(1);
-            t.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            t.setSelected(i==selected);
-            add(row,t,0,MATCH,1,i==0?0:4);
+            add(tabs,t,0,MATCH,TABS[i].length()+1,i==0?0:5);
+        }
+        switch (tab) {
+            case IMAGE:
+                color("text",scene.ink,v->scene.ink=v);
+                color("glow",scene.halo,v->scene.halo=v);
+                color("background",scene.bg,v->scene.bg=v);
+                divider(controls,8);
+                slider("glow level",scene.glow,0,200,"%",v->scene.glow=v);
+                if (scene.shape==Scene.PHOTO) {
+                    add(controls,button("framing · "+scene.scale+"%",false,()->{ tab=FRAMING; settings(); }),MATCH,42,0,6);
+                    toggle("invert image",scene.invert,v->scene.invert=v);
+                } else scale();
+                add(controls,label("detail",13,MUTED),MATCH,WRAP,0,8);
+                choices(new String[]{"coarse","classic","fine","ultra"},scene.detail,v->scene.detail=v);
+                if (scene.isSpace()) add(controls,button("original colors",false,()->{
+                    scene.original(); changed(); settings();
+                }),MATCH,44,0,12);
+                break;
+            case MODEL: modelControls(); break;
+            case FRAMING:
+                choices(new String[]{"fit","crop","stretch"},scene.framing,v->{ scene.framing=v; scene.scale=100; });
+                scale();
+                divider(controls,6);
+                slider("horizontal",scene.alignX,0,100,"%",v->scene.alignX=v);
+                slider("vertical",scene.alignY,0,100,"%",v->scene.alignY=v);
+                add(controls,button("center image",false,()->{
+                    scene.alignX=scene.alignY=50; changed(); settings();
+                }),MATCH,44,0,6);
+                break;
+            case MOTION: motionControls(); break;
+            case SEASONS:
+                Switch enabled=toggle("falling particles",scene.snow>0,v->{
+                    if (v==(scene.snow>0)) return;
+                    if (!v) particles=scene.snow;
+                    scene.snow=v?particles:0;
+                    settings();
+                });
+                slider("amount",scene.snow,0,240,"",v->{
+                    scene.snow=v;
+                    if (v>0) particles=v;
+                    enabled.setChecked(v>0);
+                });
+                slider("fall speed",scene.fall,1,200,"%",v->scene.speed(v,true));
+                choices(Scene.SEASONS,scene.season,v->scene.season=v);
+                color(Scene.SEASONS[scene.season]+" color",scene.tints[scene.season],v->scene.tints[scene.season]=v);
+                break;
+            case PALETTES: paletteControls(); break;
         }
     }
 
-    private void sceneTiles() {
-        int[] ids=Scene.GROUP_IDS[group];
-        int columns=ids.length<=6?ids.length:5;
-        LinearLayout row=null;
-        for (int i=0;i<ids.length;i++) {
-            if (i%columns==0) {
-                row=box(true);
-                row.setWeightSum(columns);
-                add(controls,row,MATCH,72,0,5);
-            }
-            int index=ids[i];
-            boolean selected=scene.shape==index;
-            LinearLayout tile=box(false);
-            tile.setGravity(Gravity.CENTER);
-            ImageView image=new ImageView(this);
-            image.setTag(index);
-            image.setImageBitmap(icons[index]);
-            image.setBackground(shape(DARK,9,0));
-            image.setClipToOutline(true);
-            add(tile,image,40,40,0,0);
-            TextView name=label(Scene.NAMES[index],12,selected?TEXT:MUTED);
-            name.setGravity(Gravity.CENTER);
-            name.setMaxLines(1);
-            name.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            add(tile,name,MATCH,18,0,3);
-            action(tile,selected?0xff292929:0xff151515,selected?TEXT:0,()->{
-                scene.select(index);
-                changed(); rebuild();
-            });
-            tile.setSelected(selected);
-            add(row,tile,0,MATCH,1,i%columns==0?0:4);
-        }
-    }
-
-    private void sources() {
-        String[] groups=scene.photo.isEmpty()?Scene.GROUPS:new String[]{"shapes","live","nature","space","photo"};
-        choices(groups,group,v->{
-            group=v;
-            if (v==Scene.GROUPS.length) scene.select(Scene.PHOTO);
-        });
-        if (group<Scene.GROUPS.length) sceneTiles();
-        if (scene.shape==Scene.PHOTO) {
-            choices(new String[]{"fit","crop","stretch"},scene.framing,v->{ scene.framing=v; scene.scale=100; });
-            slider("horizontal",scene.alignX,0,100,"%",v->scene.alignX=v);
-            slider("vertical",scene.alignY,0,100,"%",v->scene.alignY=v);
-            add(controls,button("center image",false,()->{
-                scene.alignX=scene.alignY=50; changed(); rebuild();
-            }),MATCH,44,0,2);
-            toggle("invert image",scene.invert,v->scene.invert=v);
-        }
+    private void scale() {
         slider("scale",scene.scale,25,200,"%",v->scene.scale=v);
-        choices(new String[]{"12×18","6×9","4×6","3×4"},scene.detail,v->scene.detail=v);
+    }
+
+    private void modelControls() {
         if (scene.model()) {
             int model=scene.shape-Scene.FIRST_MODEL;
             for (int j=0;j<3;j++) {
@@ -354,23 +403,53 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
                 slider(Scene.CONTROLS[model][k],scene.params[model][k],planets?1:0,planets?4:200,
                     planets?"":"%",v->scene.params[model][k]=v);
             }
+            linkedColor("accent",scene.accent,v->scene.accent=v);
+        } else {
+            toggle("moons and shadows",scene.moons,v->{ scene.moons=v; settings(); });
+            if (scene.moons) linkedColor("moon color",scene.moonColor,v->scene.moonColor=v);
         }
-        if (scene.shape==Scene.JUPITER) toggle("moons and shadows",scene.moons,v->scene.moons=v);
-        if (scene.isSpace()) {
-            toggle("stars",scene.stars,v->scene.stars=v);
-            slider("star count",scene.starCount,1,600,"",v->scene.starCount=v);
+        divider(controls,8);
+        toggle("stars",scene.stars,v->{ scene.stars=v; settings(); });
+        if (scene.stars) {
+            slider("amount",scene.starCount,1,600,"",v->scene.starCount=v);
+            linkedColor("star color",scene.starColor,v->scene.starColor=v);
         }
+    }
+
+    private void motionControls() {
+        if (scene.model()) toggle("animate scene",scene.spaceMotion,v->scene.spaceMotion=v);
+        else if (scene.shape==Scene.JUPITER) {
+            String[] rates=new String[Scene.RATES.length];
+            for (int i=0;i<rates.length;i++) rates[i]=Scene.RATES[i]+"×";
+            add(controls,button("orbit speed   "+scene.rate+"×",false,()->
+                new AlertDialog.Builder(this,R.style.Dialog).setTitle("orbit speed")
+                .setItems(rates,(d,i)->{
+                    scene.setRate(Scene.RATES[i],System.nanoTime(),System.currentTimeMillis());
+                    changed(); settings();
+                }).show()),MATCH,46,0,8);
+        } else if (scene.shape!=Scene.PHOTO)
+            toggle(Scene.MOTIONS[scene.shape],scene.motion,v->scene.motion=v);
+        toggle("shimmer",scene.shimmer,v->scene.shimmer=v);
+        if (scene.isSpace() && scene.stars) {
+            toggle("star twinkle",scene.twinkle,v->scene.twinkle=v);
+            toggle("star drift",scene.drift,v->scene.drift=v);
+        }
+        slider(scene.shape==Scene.JUPITER?"fx speed":"speed",scene.speed,1,200,"%",v->scene.speed(v,false));
+        divider(controls,4);
+        slider("frame limit",scene.fps,5,120," fps",v->scene.fps=v);
+        if (scene.shape!=Scene.PHOTO) slider("lock lift",scene.lift,0,35,"%",v->scene.lift=v);
     }
 
     private void slider(String name,int value,int min,int max,String suffix,IntConsumer change) {
         LinearLayout row=box(true);
-        add(row,label(name,15,TEXT),0,WRAP,1,0);
-        TextView amount=label(value+suffix,14,TEXT);
-        amount.setTypeface(Typeface.MONOSPACE);
-        add(row,amount,WRAP,WRAP,0,0);
-        boolean compact=tab==2 || tab==0;
-        if (!compact) add(controls,row,MATCH,WRAP,0,8);
+        add(controls,row,MATCH,WRAP,0,2);
+        add(row,label(name,14,TEXT),104,WRAP,0,0);
         SeekBar bar=new SeekBar(this);
+        add(row,bar,0,48,1,0);
+        TextView amount=label(value+suffix,13,TEXT);
+        amount.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        amount.setMinWidth(dp(56));
+        add(row,amount,WRAP,WRAP,0,0);
         bar.setContentDescription(name);
         bar.setMin(min); bar.setMax(max); bar.setProgress(value);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -380,20 +459,15 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             public void onStartTrackingTouch(SeekBar b) {}
             public void onStopTrackingTouch(SeekBar b) {}
         });
-        if (compact) {
-            row.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(dp(102),WRAP));
-            row.addView(bar,1,new LinearLayout.LayoutParams(0,dp(48),1));
-            amount.setMinWidth(dp(60));
-            amount.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-            add(controls,row,MATCH,WRAP,0,0);
-        } else add(controls,bar,MATCH,44,0,0);
     }
 
-    private void toggle(String name,boolean value,Consumer<Boolean> setter) {
+    private Switch toggle(String name,boolean value,Consumer<Boolean> setter) {
         Switch sw=new Switch(this);
-        sw.setText(name); sw.setTextSize(15); sw.setTextColor(TEXT); sw.setChecked(value);
+        sw.setText(name); sw.setTextSize(14); sw.setTextColor(TEXT); sw.setChecked(value);
+        sw.setTypeface(MONO);
         sw.setOnCheckedChangeListener((v,checked)->{ setter.accept(checked); changed(); });
-        add(controls,sw,MATCH,46,0,0);
+        add(controls,sw,MATCH,48,0,0);
+        return sw;
     }
 
     private List<String> paletteKeys() {
@@ -411,60 +485,37 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     }
 
     private void paletteControls() {
-        HorizontalScrollView strip=new HorizontalScrollView(this);
-        strip.setHorizontalScrollBarEnabled(false);
-        LinearLayout row=box(true);
-        strip.addView(row);
-        int selected=0;
+        add(controls,button("my palettes",false,()->library(true)),MATCH,44,0,10);
         List<String> keys=paletteKeys();
-        for (int i=0;i<keys.size();i++) {
-            String key=keys.get(i);
+        for (String key:keys) {
             int[] p=paletteFor(key);
             boolean match=Arrays.equals(Arrays.copyOf(p,6),scene.colors());
-            if (match) selected=i;
-            TextView t=button((key.equals(prefs.getString("favorite",""))?"★ ":"")+key.substring(8),match,()->{ scene.palette(p); changed(); rebuild(); });
+            String name=key.substring(8);
+            TextView t=button((key.equals(prefs.getString("favorite",""))?"★ ":"")+name,match,()->{
+                scene.palette(p); changed(); settings();
+            });
             t.setSelected(match); t.setMaxLines(2); t.setEllipsize(TextUtils.TruncateAt.END);
-            add(row,t,90,54,0,i==0?0:7);
-        }
-        int offset=dp(Math.max(0,selected-1)*97);
-        strip.post(()->strip.scrollTo(offset,0));
-        if (!keys.isEmpty()) add(controls,strip,MATCH,WRAP,0,8);
-        slider("glow",scene.glow,0,200,"%",v->scene.glow=v);
-        LinearLayout colors=box(true);
-        add(controls,colors,MATCH,52,0,4);
-        color(colors,"text",scene.ink,v->scene.ink=v);
-        color(colors,"glow",scene.halo,v->scene.halo=v);
-        color(colors,"bg",scene.bg,v->scene.bg=v);
-        if (scene.isSpace()) {
-            boolean model=scene.model();
-            int tint=model?scene.accent:scene.moonColor;
-            linkedColor(model?"accent":"moon color",tint,v->{ if (model) scene.accent=v; else scene.moonColor=v; });
-            linkedColor("star color",scene.starColor,v->scene.starColor=v);
-            add(controls,button("original colors",false,()->{
-                scene.original(); changed(); rebuild();
-            }),MATCH,46,0,8);
+            add(controls,t,MATCH,44,0,6);
         }
     }
 
     private void linkedColor(String name,int value,IntConsumer setter) {
-        LinearLayout row=box(true);
-        add(controls,row,MATCH,50,0,8);
-        color(row,name,value==0?scene.ink:value,setter);
-        TextView link=button("follow text color",value==0,()->{ setter.accept(0); changed(); rebuild(); });
-        link.setTextSize(13);
-        add(row,link,0,MATCH,1,6);
+        color(name,value==0?scene.ink:value,setter);
+        if (value!=0) add(controls,button("follow text color",false,()->{
+            setter.accept(0); changed(); settings();
+        }),MATCH,42,0,4);
     }
 
-    private void color(LinearLayout parent,String name,int rgb,IntConsumer change) {
-        LinearLayout tile=box(true);
-        tile.setGravity(Gravity.CENTER);
+    private void color(String name,int rgb,IntConsumer change) {
+        LinearLayout row=box(true);
         View swatch=new View(this);
-        swatch.setBackground(shape(rgb,14,0xff808080));
-        add(tile,swatch,22,22,0,0);
-        add(tile,label(name,14,TEXT),WRAP,WRAP,0,7);
-        action(tile,PANEL,0,()->editColor(name,rgb,change));
-        if (parent==controls) add(parent,tile,MATCH,52,0,12);
-        else add(parent,tile,0,MATCH,1,parent.getChildCount()==0?0:6);
+        swatch.setBackground(shape(rgb,5,0xff808080));
+        add(row,swatch,23,23,0,0);
+        add(row,label(name,14,TEXT),0,WRAP,1,12);
+        add(row,label(String.format(Locale.ROOT,"#%06x",rgb&0xffffff),13,MUTED),WRAP,WRAP,0,4);
+        add(row,label("›",20,TEXT),WRAP,WRAP,0,12);
+        action(row,0,0,()->editColor(name,rgb,change));
+        add(controls,row,MATCH,48,0,2);
     }
 
     private void editColor(String title,int current,IntConsumer change) {
@@ -521,6 +572,34 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
         });
     }
 
+    private void loadTemplate(String key) {
+        scene=Scene.unpack(prefs.getString(key,null));
+        scene.resetClocks();
+        presentScene();
+    }
+
+    private void presentScene() {
+        group=scene.group();
+        tab=defaultTab();
+        changed(); rebuild();
+        scroll.scrollTo(0,0);
+        if (sources!=null) sources.scrollTo(0,0);
+    }
+
+    private void quickTemplates() {
+        LinearLayout row=box(true);
+        for (String key:new TreeSet<>(prefs.getAll().keySet())) if (key.startsWith("template:")) {
+            TextView t=button(key.substring(9),false,()->loadTemplate(key));
+            t.setMaxLines(1); t.setEllipsize(TextUtils.TruncateAt.END);
+            add(row,t,0,MATCH,1,row.getChildCount()==0?0:6);
+            if (row.getChildCount()==3) break;
+        }
+        if (row.getChildCount()>0) {
+            add(gallery,label("quick templates",13,MUTED),MATCH,WRAP,0,12);
+            add(gallery,row,MATCH,40,0,6);
+        }
+    }
+
     private void library(boolean palette) {
         String prefix=palette?"palette:":"template:";
         LinearLayout list=box(false);
@@ -544,7 +623,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
                 Scene item=Scene.unpack(scene.pack());
                 if (palette) { item=new Scene(); item.palette(scene.colors()); }
                 prefs.edit().putString(prefix+name,item.pack()).apply();
-                save.dismiss(); library(palette);
+                save.dismiss(); rebuild(); library(palette);
             });
         }),MATCH,50,0,12);
         if (!palette) {
@@ -559,7 +638,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
                     preset.speed=preset.fall=100; preset.detail=1;
                 }
                 String name=shape==1?"dusk":shape==0?"frost":shape==4?"eclipse":"jupiter";
-                add(list,button(name,false,()->{ scene=preset; group=scene.group(); changed(); rebuild(); dialog.dismiss(); }),MATCH,48,0,8);
+                add(list,button(name,false,()->{ scene=preset; presentScene(); dialog.dismiss(); }),MATCH,48,0,8);
             }
         }
         List<String> keys=new ArrayList<>();
@@ -569,13 +648,9 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
             String name=key.substring(prefix.length());
             LinearLayout row=box(true);
             add(row,button(name,false,()->{
-                if (palette) scene.palette(paletteFor(key));
-                else {
-                    scene=Scene.unpack(prefs.getString(key,null));
-                    scene.resetClocks();
-                    group=scene.group();
-                }
-                changed(); rebuild(); dialog.dismiss();
+                if (palette) { scene.palette(paletteFor(key)); changed(); settings(); }
+                else loadTemplate(key);
+                dialog.dismiss();
             }),0,50,1,0);
             if (palette) {
                 boolean preferred=key.equals(prefs.getString("favorite",""));
@@ -648,7 +723,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
                     pending=null;
                     scene.select(Scene.PHOTO); group=scene.group(); scene.scale=100; scene.photo=id; scene.invert=false;
                     scene.framing=0; scene.alignX=scene.alignY=50;
-                    tab=0; changed(); rebuild();
+                    presentScene();
                 });
             } catch (IOException | RuntimeException e) {
                 runOnUiThread(()->{
@@ -692,6 +767,7 @@ public final class Studio extends Activity implements SurfaceHolder.Callback {
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (pending!=null) state.putParcelable("pending",pending);
+        state.putInt("particles",particles);
         state.putInt("group",group); state.putBoolean("inspect",inspect);
         state.putInt("tab",tab); state.putBoolean("full",full);
     }
